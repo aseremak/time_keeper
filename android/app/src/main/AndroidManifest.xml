@@ -8,7 +8,7 @@
         tools:ignore="QueryAllPackagesPermission" />
 
     <application
-        android:label="time_keeper"
+        android:label="Time Keeper"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
