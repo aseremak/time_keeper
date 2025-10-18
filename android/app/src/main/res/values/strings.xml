@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TimeGuard</string>
+    <string name="accessibility_service_description">Monitoruje aktywną aplikację aby egzekwować limity czasu używania</string>
+</resources>
