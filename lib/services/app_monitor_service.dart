@@ -6,74 +6,59 @@ import '../models/app_info.dart';
 class AppMonitorService {
   static const MethodChannel _channel = MethodChannel('com.timeKeeper.time_keeper/app_monitor');
 
-  // Sprawdź czy mamy uprawnienia do Usage Stats
-  Future<bool> hasUsageStatsPermission() async {
+  /// Ogólna metoda do wywoływania metod zwracających bool
+  Future<bool> _invokeBoolMethod(String method, String errorContext) async {
     try {
-      final bool result = await _channel.invokeMethod('hasUsageStatsPermission');
-      return result;
+      return await _channel.invokeMethod<bool>(method) ?? false;
     } catch (e) {
-      print('Error checking usage stats permission: $e');
+      print('Error $errorContext: $e');
       return false;
     }
   }
+
+  /// Ogólna metoda do wywoływania metod void
+  Future<void> _invokeVoidMethod(String method, String errorContext) async {
+    try {
+      await _channel.invokeMethod<void>(method);
+    } catch (e) {
+      print('Error $errorContext: $e');
+    }
+  }
+
+  // Sprawdź czy mamy uprawnienia do Usage Stats
+  Future<bool> hasUsageStatsPermission() =>
+      _invokeBoolMethod('hasUsageStatsPermission', 'checking usage stats permission');
 
   // Otwórz ustawienia Usage Stats
-  Future<void> requestUsageStatsPermission() async {
-    try {
-      await _channel.invokeMethod('requestUsageStatsPermission');
-    } catch (e) {
-      print('Error requesting usage stats permission: $e');
-    }
-  }
+  Future<void> requestUsageStatsPermission() =>
+      _invokeVoidMethod('requestUsageStatsPermission', 'requesting usage stats permission');
 
   // Sprawdź czy mamy uprawnienia do Accessibility Service
-  Future<bool> hasAccessibilityPermission() async {
-    try {
-      final bool result = await _channel.invokeMethod('hasAccessibilityPermission');
-      return result;
-    } catch (e) {
-      print('Error checking accessibility permission: $e');
-      return false;
-    }
-  }
+  Future<bool> hasAccessibilityPermission() =>
+      _invokeBoolMethod('hasAccessibilityPermission', 'checking accessibility permission');
 
   // Otwórz ustawienia Accessibility
-  Future<void> requestAccessibilityPermission() async {
-    try {
-      await _channel.invokeMethod('requestAccessibilityPermission');
-    } catch (e) {
-      print('Error requesting accessibility permission: $e');
-    }
-  }
+  Future<void> requestAccessibilityPermission() =>
+      _invokeVoidMethod('requestAccessibilityPermission', 'requesting accessibility permission');
 
   // Sprawdź czy mamy uprawnienia do overlay
-  Future<bool> hasOverlayPermission() async {
-    try {
-      final bool result = await _channel.invokeMethod('hasOverlayPermission');
-      return result;
-    } catch (e) {
-      print('Error checking overlay permission: $e');
-      return false;
-    }
-  }
+  Future<bool> hasOverlayPermission() =>
+      _invokeBoolMethod('hasOverlayPermission', 'checking overlay permission');
 
   // Otwórz ustawienia overlay
-  Future<void> requestOverlayPermission() async {
-    try {
-      await _channel.invokeMethod('requestOverlayPermission');
-    } catch (e) {
-      print('Error requesting overlay permission: $e');
-    }
-  }
+  Future<void> requestOverlayPermission() =>
+      _invokeVoidMethod('requestOverlayPermission', 'requesting overlay permission');
 
   // Pobierz listę zainstalowanych aplikacji
   Future<List<AppInfo>> getInstalledApps() async {
     try {
       final List<dynamic> apps = await _channel.invokeMethod('getInstalledApps');
-      return apps.map((app) => AppInfo(
-        packageName: app['packageName'],
-        appName: app['appName'],
-      )).toList();
+      return apps
+          .map((app) => AppInfo(
+                packageName: app['packageName'] as String,
+                appName: app['appName'] as String,
+              ))
+          .toList();
     } catch (e) {
       print('Error getting installed apps: $e');
       return [];
@@ -83,8 +68,8 @@ class AppMonitorService {
   // Pobierz statystyki użycia aplikacji (dzisiaj)
   Future<Map<String, int>> getTodayUsageStats() async {
     try {
-      final Map<dynamic, dynamic> stats = await _channel.invokeMethod('getTodayUsageStats');
-      // Konwertuj do Map<String, int> (package name -> minutes)
+      final stats = await _channel.invokeMethod<Map<dynamic, dynamic>>('getTodayUsageStats');
+      if (stats == null) return {};
       return stats.map((key, value) => MapEntry(key.toString(), value as int));
     } catch (e) {
       print('Error getting usage stats: $e');
@@ -101,28 +86,21 @@ class AppMonitorService {
     }
   }
 
-  // Uruchom/zatrzymaj monitoring
-  Future<void> startMonitoring() async {
-    try {
-      await _channel.invokeMethod('startMonitoring');
-    } catch (e) {
-      print('Error starting monitoring: $e');
-    }
-  }
+  // Uruchom monitoring
+  Future<void> startMonitoring() =>
+      _invokeVoidMethod('startMonitoring', 'starting monitoring');
 
-  Future<void> stopMonitoring() async {
-    try {
-      await _channel.invokeMethod('stopMonitoring');
-    } catch (e) {
-      print('Error stopping monitoring: $e');
-    }
-  }
+  // Zatrzymaj monitoring
+  Future<void> stopMonitoring() =>
+      _invokeVoidMethod('stopMonitoring', 'stopping monitoring');
 
   // Pobierz ikonę aplikacji
   Future<Uint8List?> getAppIcon(String packageName) async {
     try {
-      final result = await _channel.invokeMethod('getAppIcon', {'packageName': packageName});
-      return result as Uint8List?;
+      return await _channel.invokeMethod<Uint8List>(
+        'getAppIcon',
+        {'packageName': packageName},
+      );
     } catch (e) {
       print('Error getting app icon: $e');
       return null;

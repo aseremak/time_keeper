@@ -1,5 +1,6 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 
+@immutable
 class AppInfo {
   final String packageName;
   final String appName;
@@ -8,7 +9,7 @@ class AppInfo {
   final bool isBlocked;
   final Uint8List? iconData;
 
-  AppInfo({
+  const AppInfo({
     required this.packageName,
     required this.appName,
     this.usageTimeInMinutes = 0,
@@ -26,11 +27,11 @@ class AppInfo {
       };
 
   factory AppInfo.fromJson(Map<String, dynamic> json) => AppInfo(
-        packageName: json['packageName'],
-        appName: json['appName'],
-        usageTimeInMinutes: json['usageTimeInMinutes'] ?? 0,
-        limitInMinutes: json['limitInMinutes'],
-        isBlocked: json['isBlocked'] ?? false,
+        packageName: json['packageName'] as String,
+        appName: json['appName'] as String,
+        usageTimeInMinutes: (json['usageTimeInMinutes'] as int?) ?? 0,
+        limitInMinutes: json['limitInMinutes'] as int?,
+        isBlocked: (json['isBlocked'] as bool?) ?? false,
       );
 
   AppInfo copyWith({
@@ -55,4 +56,14 @@ class AppInfo {
 
   bool get isLimitExceeded =>
       hasLimit && usageTimeInMinutes >= limitInMinutes!;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppInfo &&
+          runtimeType == other.runtimeType &&
+          packageName == other.packageName;
+
+  @override
+  int get hashCode => packageName.hashCode;
 }

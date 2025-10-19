@@ -50,46 +50,59 @@ class _HomeScreenState extends State<HomeScreen> {
       _isLoading = true;
     });
 
-    // Pobierz zainstalowane aplikacje
-    final installedApps = await _appMonitorService.getInstalledApps();
+    try {
+      // Równoległe pobieranie danych
+      final results = await Future.wait([
+        _appMonitorService.getInstalledApps(),
+        _appMonitorService.getTodayUsageStats(),
+        SharedPreferences.getInstance(),
+      ]);
 
-    // Pobierz statystyki użycia
-    final usageStats = await _appMonitorService.getTodayUsageStats();
+      final installedApps = results[0] as List<AppInfo>;
+      final usageStats = results[1] as Map<String, int>;
+      final prefs = results[2] as SharedPreferences;
 
-    // Pobierz zapisane limity
-    final prefs = await SharedPreferences.getInstance();
-    final limitsJson = prefs.getString('app_limits') ?? '{}';
-    final limits = Map<String, int>.from(json.decode(limitsJson));
+      final limitsJson = prefs.getString('app_limits') ?? '{}';
+      final limits = Map<String, int>.from(json.decode(limitsJson));
 
-    // Pobierz ikony i połącz dane
-    final apps = <AppInfo>[];
-    for (var app in installedApps) {
-      final usageMinutes = usageStats[app.packageName] ?? 0;
-      final limitMinutes = limits[app.packageName];
-      final isBlocked = limitMinutes != null && usageMinutes >= limitMinutes;
+      // Równoległe pobieranie ikon
+      final apps = await Future.wait(
+        installedApps.map((app) async {
+          final usageMinutes = usageStats[app.packageName] ?? 0;
+          final limitMinutes = limits[app.packageName];
+          final isBlocked =
+              limitMinutes != null && usageMinutes >= limitMinutes;
+          final iconData = await _appMonitorService.getAppIcon(app.packageName);
 
-      // Pobierz ikonę aplikacji
-      final iconData = await _appMonitorService.getAppIcon(app.packageName);
+          return app.copyWith(
+            usageTimeInMinutes: usageMinutes,
+            limitInMinutes: limitMinutes,
+            isBlocked: isBlocked,
+            iconData: iconData,
+          );
+        }),
+      );
 
-      apps.add(app.copyWith(
-        usageTimeInMinutes: usageMinutes,
-        limitInMinutes: limitMinutes,
-        isBlocked: isBlocked,
-        iconData: iconData,
-      ));
+      // Sortuj: najpierw z limitami, potem po użyciu
+      apps.sort((a, b) {
+        if (a.hasLimit && !b.hasLimit) return -1;
+        if (!a.hasLimit && b.hasLimit) return 1;
+        return b.usageTimeInMinutes.compareTo(a.usageTimeInMinutes);
+      });
+
+      if (mounted) {
+        setState(() {
+          _apps = apps;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
-
-    // Sortuj: najpierw z limitami, potem po użyciu
-    apps.sort((a, b) {
-      if (a.hasLimit && !b.hasLimit) return -1;
-      if (!a.hasLimit && b.hasLimit) return 1;
-      return b.usageTimeInMinutes.compareTo(a.usageTimeInMinutes);
-    });
-
-    setState(() {
-      _apps = apps;
-      _isLoading = false;
-    });
   }
 
   Future<bool> _showPinDialog() async {
@@ -101,69 +114,39 @@ class _HomeScreenState extends State<HomeScreen> {
     return result ?? false;
   }
 
+  Future<void> _saveLimits(Map<String, int> limits) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('app_limits', json.encode(limits));
+    await _appMonitorService.setAppLimits(limits);
+  }
+
+  Future<Map<String, int>> _loadLimits() async {
+    final prefs = await SharedPreferences.getInstance();
+    final limitsJson = prefs.getString('app_limits') ?? '{}';
+    return Map<String, int>.from(json.decode(limitsJson));
+  }
+
   Future<void> _setLimit(AppInfo app) async {
     // Najpierw wymagaj PIN-u
     final isPinCorrect = await _showPinDialog();
 
-    if (!isPinCorrect) {
-      // Jeśli PIN niepoprawny, nie pokazuj dialogu z limitem
-      return;
-    }
-
-    if (!mounted) return;
-
-    final controller = TextEditingController(
-      text: app.limitInMinutes?.toString() ?? '',
-    );
+    if (!isPinCorrect || !mounted) return;
 
     final result = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Ustaw limit dla ${app.appName}'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Limit w minutach',
-            hintText: 'np. 60',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Anuluj'),
-          ),
-          TextButton(
-            onPressed: () async {
-              // Usuń limit
-              final prefs = await SharedPreferences.getInstance();
-              final limitsJson = prefs.getString('app_limits') ?? '{}';
-              final limits = Map<String, int>.from(json.decode(limitsJson));
-              limits.remove(app.packageName);
-              await prefs.setString('app_limits', json.encode(limits));
-              await _appMonitorService.setAppLimits(limits);
-              // ignore: use_build_context_synchronously
-              Navigator.pop(context, -1);
-            },
-            child: const Text('Usuń limit'),
-          ),
-          TextButton(
-            onPressed: () {
-              final minutes = int.tryParse(controller.text);
-              if (minutes != null && minutes > 0) {
-                Navigator.pop(context, minutes);
-              }
-            },
-            child: const Text('Zapisz'),
-          ),
-        ],
+      builder: (context) => _LimitDialog(
+        appName: app.appName,
+        initialLimit: app.limitInMinutes,
+        onRemoveLimit: () async {
+          final limits = await _loadLimits();
+          limits.remove(app.packageName);
+          await _saveLimits(limits);
+        },
       ),
     );
 
-    if (result != null) {
-      final prefs = await SharedPreferences.getInstance();
-      final limitsJson = prefs.getString('app_limits') ?? '{}';
-      final limits = Map<String, int>.from(json.decode(limitsJson));
+    if (result != null && mounted) {
+      final limits = await _loadLimits();
 
       if (result == -1) {
         limits.remove(app.packageName);
@@ -171,8 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
         limits[app.packageName] = result;
       }
 
-      await prefs.setString('app_limits', json.encode(limits));
-      await _appMonitorService.setAppLimits(limits);
+      await _saveLimits(limits);
       await _loadApps();
     }
   }
@@ -244,9 +226,15 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Time Keeper'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _hasPermissions ? _loadApps : null,
+          Padding(
+            padding: const EdgeInsets.only(right: 32),
+            child: IconButton(
+              icon: const Icon(
+                Icons.refresh,
+                size: 32,
+              ),
+              onPressed: _hasPermissions ? _loadApps : null,
+            ),
           ),
         ],
       ),
@@ -278,38 +266,117 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 onPressed: () => _setLimit(app),
                               ),
-                        leading: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            border: app.isBlocked
-                                ? Border.all(color: Colors.red, width: 2)
-                                : null,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: app.iconData != null
-                                ? Image.memory(
-                                    app.iconData!,
-                                    width: 48,
-                                    height: 48,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Container(
-                                    color: app.isBlocked
-                                        ? Colors.red
-                                        : Colors.blue,
-                                    child: const Icon(Icons.apps,
-                                        color: Colors.white),
-                                  ),
-                          ),
-                        ),
+                        leading: _AppIcon(app: app),
                         onTap: () => _setLimit(app),
                       ),
                     );
                   },
                 ),
+    );
+  }
+}
+
+class _AppIcon extends StatelessWidget {
+  final AppInfo app;
+
+  const _AppIcon({required this.app});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: app.isBlocked ? Border.all(color: Colors.red, width: 2) : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: app.iconData != null
+            ? Image.memory(
+                app.iconData!,
+                width: 48,
+                height: 48,
+                fit: BoxFit.cover,
+              )
+            : Container(
+                color: app.isBlocked ? Colors.red : Colors.blue,
+                child: const Icon(Icons.apps, color: Colors.white),
+              ),
+      ),
+    );
+  }
+}
+
+class _LimitDialog extends StatefulWidget {
+  final String appName;
+  final int? initialLimit;
+  final Future<void> Function() onRemoveLimit;
+
+  const _LimitDialog({
+    required this.appName,
+    required this.initialLimit,
+    required this.onRemoveLimit,
+  });
+
+  @override
+  State<_LimitDialog> createState() => _LimitDialogState();
+}
+
+class _LimitDialogState extends State<_LimitDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialLimit?.toString() ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Ustaw limit dla ${widget.appName}'),
+      content: TextField(
+        controller: _controller,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Limit w minutach',
+          hintText: 'np. 60',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Anuluj'),
+        ),
+        TextButton(
+          onPressed: () async {
+            await widget.onRemoveLimit();
+            if (context.mounted) {
+              Navigator.pop(context, -1);
+            }
+          },
+          child: const Text('Usuń limit'),
+        ),
+        TextButton(
+          onPressed: () {
+            final minutes = int.tryParse(_controller.text);
+            if (minutes != null && minutes > 0) {
+              Navigator.pop(context, minutes);
+            }
+          },
+          child: const Text('Zapisz'),
+        ),
+      ],
     );
   }
 }
