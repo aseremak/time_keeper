@@ -1,30 +1,46 @@
-// This is a basic Flutter widget test.
+// TimeKeeper App Tests
 //
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// This file contains basic smoke tests for the TimeKeeper application.
+// More detailed tests can be found in:
+// - test/models/app_info_test.dart - Tests for AppInfo model
+// - test/services/app_monitor_service_test.dart - Tests for AppMonitorService
+// - test/widgets/app_icon_test.dart - Tests for AppIcon widget
+// - test/widgets/limit_dialog_test.dart - Tests for LimitDialog widget
+// - test/widgets/pin_dialog_test.dart - Tests for PinDialog widget
+// - test/screens/home_screen_test.dart - Tests for HomeScreen widget
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:time_keeper/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('App starts and displays HomeScreen', (WidgetTester tester) async {
+    // Mock MethodChannel for permissions
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.timeKeeper.time_keeper/app_monitor'),
+      (MethodCall methodCall) async {
+        switch (methodCall.method) {
+          case 'hasUsageStatsPermission':
+          case 'hasAccessibilityPermission':
+          case 'hasOverlayPermission':
+            return false;
+          default:
+            return null;
+        }
+      },
+    );
+
     // Build our app and trigger a frame.
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // Verify that the app bar shows correct title
+    expect(find.text('Time Keeper'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Verify that permissions screen is shown
+    expect(find.text('Wymagane uprawnienia'), findsOneWidget);
   });
 }
