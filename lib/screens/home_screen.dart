@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../models/app_info.dart';
 import '../services/app_monitor_service.dart';
+import '../widgets/app_icon.dart';
+import '../widgets/limit_dialog.dart';
+import '../widgets/pin_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
@@ -108,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<bool> _showPinDialog() async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => const _PinDialog(correctPin: pin),
+      builder: (context) => const PinDialog(correctPin: pin),
     );
 
     return result ?? false;
@@ -134,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final result = await showDialog<int>(
       context: context,
-      builder: (context) => _LimitDialog(
+      builder: (context) => LimitDialog(
         appName: app.appName,
         initialLimit: app.limitInMinutes,
         onRemoveLimit: () async {
@@ -270,261 +273,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 onPressed: () => _setLimit(app),
                               ),
-                        leading: _AppIcon(app: app),
+                        leading: AppIcon(app: app),
                         onTap: () => _setLimit(app),
                       ),
                     );
                   },
                 ),
-    );
-  }
-}
-
-class _AppIcon extends StatelessWidget {
-  final AppInfo app;
-
-  const _AppIcon({required this.app});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        border: app.isBlocked ? Border.all(color: Colors.red, width: 2) : null,
-      ),
-      child: ClipOval(
-        child: app.iconData != null
-            ? Image.memory(
-                app.iconData!,
-                width: 48,
-                height: 48,
-                fit: BoxFit.cover,
-              )
-            : Container(
-                color: app.isBlocked ? Colors.red : Colors.blue,
-                child: const Icon(Icons.apps, color: Colors.white),
-              ),
-      ),
-    );
-  }
-}
-
-class _LimitDialog extends StatefulWidget {
-  final String appName;
-  final int? initialLimit;
-  final Future<void> Function() onRemoveLimit;
-
-  const _LimitDialog({
-    required this.appName,
-    required this.initialLimit,
-    required this.onRemoveLimit,
-  });
-
-  @override
-  State<_LimitDialog> createState() => _LimitDialogState();
-}
-
-class _LimitDialogState extends State<_LimitDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(
-      text: widget.initialLimit?.toString() ?? '',
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Ustaw limit dla ${widget.appName}'),
-      content: TextField(
-        controller: _controller,
-        keyboardType: TextInputType.number,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Limit w minutach',
-          hintText: 'np. 60',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Anuluj'),
-        ),
-        TextButton(
-          onPressed: () async {
-            await widget.onRemoveLimit();
-            if (context.mounted) {
-              Navigator.pop(context, -1);
-            }
-          },
-          child: const Text('Usuń limit'),
-        ),
-        TextButton(
-          onPressed: () {
-            final minutes = int.tryParse(_controller.text);
-            if (minutes != null && minutes > 0) {
-              Navigator.pop(context, minutes);
-            }
-          },
-          child: const Text('Zapisz'),
-        ),
-      ],
-    );
-  }
-}
-
-class _PinDialog extends StatefulWidget {
-  final String correctPin;
-
-  const _PinDialog({required this.correctPin});
-
-  @override
-  State<_PinDialog> createState() => _PinDialogState();
-}
-
-class _PinDialogState extends State<_PinDialog> {
-  String _enteredPin = '';
-
-  void _onNumberPressed(String number) {
-    if (_enteredPin.length < pin.length) {
-      setState(() {
-        _enteredPin += number;
-      });
-
-      if (_enteredPin.length == pin.length) {
-        _checkPin();
-      }
-    }
-  }
-
-  void _onBackspacePressed() {
-    if (_enteredPin.isNotEmpty) {
-      setState(() {
-        _enteredPin = _enteredPin.substring(0, _enteredPin.length - 1);
-      });
-    }
-  }
-
-  void _checkPin() {
-    Navigator.pop(context, _enteredPin == widget.correctPin);
-  }
-
-  Widget _buildNumberButton(String number) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.all(4.0),
-        child: ElevatedButton(
-          onPressed: () => _onNumberPressed(number),
-          style: ElevatedButton.styleFrom(
-            padding: const EdgeInsets.all(20),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          child: Text(
-            number,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPinDisplay() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(
-        pin.length,
-        (index) => Container(
-          margin: const EdgeInsets.symmetric(horizontal: 8),
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: index < _enteredPin.length ? Colors.blue : Colors.grey[300],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Wprowadź PIN'),
-      content: SizedBox(
-        width: 300,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildPinDisplay(),
-            const SizedBox(height: 24),
-            // Rząd 1: 1, 2, 3
-            Row(
-              children: [
-                _buildNumberButton('1'),
-                _buildNumberButton('2'),
-                _buildNumberButton('3'),
-              ],
-            ),
-            // Rząd 2: 4, 5, 6
-            Row(
-              children: [
-                _buildNumberButton('4'),
-                _buildNumberButton('5'),
-                _buildNumberButton('6'),
-              ],
-            ),
-            // Rząd 3: 7, 8, 9
-            Row(
-              children: [
-                _buildNumberButton('7'),
-                _buildNumberButton('8'),
-                _buildNumberButton('9'),
-              ],
-            ),
-            // Rząd 4: backspace, 0, puste
-            Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(4.0),
-                    child: ElevatedButton(
-                      onPressed: _onBackspacePressed,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.all(20),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: const Icon(Icons.backspace),
-                    ),
-                  ),
-                ),
-                _buildNumberButton('0'),
-                const Expanded(child: SizedBox()), // Puste miejsce
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Anuluj'),
-        ),
-      ],
     );
   }
 }
