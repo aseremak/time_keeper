@@ -227,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Time Keeper'),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 32),
+            padding: const EdgeInsets.only(right: 33),
             child: IconButton(
               icon: const Icon(
                 Icons.refresh,
@@ -257,7 +257,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               : '${app.usageTimeInMinutes} min (brak limitu)',
                         ),
                         trailing: app.isBlocked
-                            ? const Icon(Icons.block, color: Colors.red)
+                            ? const Padding(
+                                padding: EdgeInsets.only(right: 11.0),
+                                child: Icon(Icons.block,
+                                    color: Colors.red, size: 28),
+                              )
                             : IconButton(
                                 icon: Icon(
                                   app.hasLimit
@@ -287,11 +291,10 @@ class _AppIcon extends StatelessWidget {
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(24),
         border: app.isBlocked ? Border.all(color: Colors.red, width: 2) : null,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+      child: ClipOval(
         child: app.iconData != null
             ? Image.memory(
                 app.iconData!,
